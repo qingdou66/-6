@@ -1,0 +1,1920 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数独游戏</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    
+    <!-- 配置Tailwind自定义颜色和字体 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#10B981',
+                        danger: '#EF4444',
+                        neutral: '#F3F4F6',
+                        'neutral-dark': '#9CA3AF',
+                        'sudoku-border': '#6B7280',
+                        'sudoku-thick': '#1F2937'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <style type="text/tailwindcss">
+        .monitor-entry 
+{
+    @apply mb-1 p-1 rounded break-all;
+}
+.monitor-outgoing 
+{
+    @apply bg-blue-50 text-blue-800 border-l-2 border-blue-500;
+}
+.monitor-incoming 
+{
+    @apply bg-green-50 text-green-800 border-l-2 border-green-500;
+}
+.monitor-timestamp 
+{
+    @apply text-gray-500 text-xs mr-2;
+}
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .sudoku-cell {
+                @apply w-12 h-12 md:w-14 md:h-14 flex items-center justify-center text-xl md:text-2xl font-medium border border-sudoku-border transition-all duration-200;
+            }
+            .sudoku-cell-thick-right {
+                @apply border-r-2 border-sudoku-thick;
+            }
+            .sudoku-cell-thick-bottom {
+                @apply border-b-2 border-sudoku-thick;
+            }
+            .number-key {
+                @apply w-12 h-12 md:w-14 md:h-14 rounded-lg flex items-center justify-center text-xl md:text-2xl font-bold bg-primary text-white cursor-pointer transition-all duration-200 hover:bg-primary/80 active:scale-95;
+            }
+            .difficulty-btn {
+                @apply px-4 py-2 rounded-md text-white font-medium transition-all duration-200;
+            }
+            .control-btn {
+                @apply px-4 py-2 rounded-md bg-neutral hover:bg-neutral-dark hover:text-white transition-all duration-200;
+            }
+            .timer-input {
+                @apply w-24 px-2 py-1 border border-gray-300 rounded text-center;
+            }
+            .error-icon {
+                @apply inline-block w-5 h-5 text-danger mr-1;
+            }
+            .bluetooth-btn {
+                @apply px-4 py-2 rounded-md transition-all duration-200 flex items-center gap-2;
+            }
+            .bluetooth-connected {
+                @apply bg-green-500 text-white hover:bg-green-600;
+            }
+            .bluetooth-disconnected {
+                @apply bg-gray-500 text-white hover:bg-gray-600;
+            }
+            .pulse-animation {
+                animation: pulse 2s infinite;
+            }
+            @keyframes pulse {
+                0% { opacity: 1; }
+                50% { opacity: 0.5; }
+                100% { opacity: 1; }
+            }
+            .slide-in {
+                animation: slideIn 0.3s ease-out forwards;
+            }
+            @keyframes slideIn {
+                from { transform: translateY(20px); opacity: 0; }
+                to { transform: translateY(0); opacity: 1; }
+            }
+            .search-step {
+                @apply text-xs text-gray-500 mb-1 flex items-center;
+            }
+            .search-step-active {
+                @apply text-primary font-medium;
+            }
+            .search-progress {
+                @apply h-1 bg-gray-200 rounded-full overflow-hidden mb-3;
+            }
+            .search-progress-bar {
+                @apply h-full bg-primary transition-all duration-500;
+            }
+            /* 增加可点击元素的交互提示 - 强化版本 */
+            .clickable {
+                @apply cursor-pointer hover:opacity-90 active:opacity-80 touch-manipulation;
+                -webkit-tap-highlight-color: rgba(0,0,0,0.1);
+            }
+            /* 解决可能的点击穿透问题 */
+            .modal-overlay {
+                @apply pointer-events-auto;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center p-4 md:p-8">
+    <!-- 数据传输监控窗口 -->
+<div id="data-monitor" class="fixed bottom-4 right-4 w-80 bg-white rounded-lg shadow-xl flex flex-col z-50 hidden">
+    <div class="flex justify-between items-center p-3 border-b border-gray-200">
+        <h3 class="font-bold text-gray-700">数据传输监控</h3>
+        <button id="close-monitor-btn" class="text-gray-500 hover:text-gray-700">
+            <i class="fa fa-times"></i>
+        </button>
+    </div>
+    <div class="flex p-2 bg-gray-100 border-b border-gray-200">
+        <button id="clear-monitor-btn" class="text-xs px-2 py-1 bg-gray-200 rounded hover:bg-gray-300">
+            <i class="fa fa-trash mr-1"></i> 清空记录
+        </button>
+        <div class="ml-auto flex items-center text-xs">
+            <span class="mr-2">方向:</span>
+            <label class="inline-flex items-center mr-2">
+                <input type="checkbox" class="form-checkbox" checked id="show-outgoing">
+                <span class="ml-1">发送</span>
+            </label>
+            <label class="inline-flex items-center">
+                <input type="checkbox" class="form-checkbox" checked id="show-incoming">
+                <span class="ml-1">接收</span>
+            </label>
+        </div>
+    </div>
+    <div id="monitor-content" class="flex-1 overflow-y-auto p-2 text-xs font-mono max-h-64">
+        <!-- 监控内容将在这里动态添加 -->
+    </div>
+    <div class="p-2 bg-gray-100 border-t border-gray-200 text-xs text-gray-600 flex justify-between">
+        <span id="monitor-stats">0 条记录</span>
+        <button id="toggle-monitor-btn" class="text-xs px-2 py-1 bg-gray-200 rounded hover:bg-gray-300">
+            <i class="fa fa-window-minimize"></i>
+        </button>
+    </div>
+</div>
+
+<!-- 监控窗口开关按钮 -->
+<button id="open-monitor-btn" class="fixed bottom-4 right-4 w-12 h-12 rounded-full bg-primary text-white shadow-lg flex items-center justify-center z-40">
+    <i class="fa fa-bluetooth-b"></i>
+</button>
+    <div class="max-w-6xl w-full flex flex-col lg:flex-row gap-8">
+        <!-- 游戏标题和控制区 -->
+        <div class="w-full lg:w-2/3">
+            <h1 class="text-[clamp(1.8rem,4vw,2.5rem)] font-bold text-center text-gray-800 mb-6">数独挑战</h1>
+            
+            <!-- 控制区域 -->
+            <div class="flex flex-wrap gap-4 justify-between items-center mb-6">
+                <div class="flex flex-wrap gap-2">
+                    <button id="start-btn" class="control-btn clickable" aria-label="开始新游戏">
+                        <i class="fa fa-play mr-1"></i> 开始新游戏
+                    </button>
+                    <button id="reset-btn" class="control-btn clickable" aria-label="重置游戏">
+                        <i class="fa fa-refresh mr-1"></i> 重置
+                    </button>
+                    <button id="erase-btn" class="control-btn clickable" aria-label="清除选中数字">
+                        <i class="fa fa-eraser mr-1"></i> 清除
+                    </button>
+                    <button id="ranking-btn" class="control-btn clickable" aria-label="查看排行榜">
+                        <i class="fa fa-trophy mr-1"></i> 排行榜
+                    </button>
+                    <button id="toggle-speech-btn" class="control-btn clickable" aria-label="切换语音功能">
+                        <i class="fa fa-volume-up mr-1"></i> 语音开关
+                    </button>
+                    <!-- 蓝牙控制按钮 -->
+                    <button id="bluetooth-btn" class="bluetooth-btn bluetooth-disconnected clickable" aria-label="蓝牙连接控制">
+                        <i class="fa fa-bluetooth"></i> 蓝牙连接
+                    </button>
+                </div>
+                
+                <div class="flex items-center gap-3">
+                    <div class="text-gray-700 font-medium">
+                        <span id="timer-display">00:00</span>
+                    </div>
+                    <div class="text-gray-700 font-medium text-danger flex items-center">
+                        <span class="error-icon"><i class="fa fa-times-circle"></i></span>
+                        <span>错误: <span id="error-count">0</span></span>
+                    </div>
+                    <!-- 蓝牙状态显示 -->
+                    <div id="bluetooth-status" class="text-gray-700 font-medium hidden items-center">
+                        <i class="fa fa-bluetooth text-gray-500 mr-1"></i>
+                        <span>未连接</span>
+                    </div>
+                    <div id="countdown-settings" class="hidden items-center gap-2">
+                        <input type="number" id="countdown-input" class="timer-input" min="1" max="60" value="10">
+                        <span class="text-sm text-gray-600">分钟</span>
+                    </div>
+                    <button id="timer-toggle" class="control-btn text-sm px-2 clickable" aria-label="切换计时模式">
+                        <i class="fa fa-clock-o mr-1"></i> 倒计时
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 难度选择 -->
+            <div class="mb-6">
+                <label class="block text-gray-700 font-medium mb-2">难度:</label>
+                <div class="flex gap-2 flex-wrap">
+                    <button class="difficulty-btn bg-red-600 clickable" data-difficulty="5" aria-label="选择大师难度">5级 (大师)</button>
+                    <button class="difficulty-btn bg-orange-500 clickable" data-difficulty="4" aria-label="选择困难难度">4级 (困难)</button>
+                    <button class="difficulty-btn bg-yellow-500 clickable" data-difficulty="3" aria-label="选择中等难度">3级 (中等)</button>
+                    <button class="difficulty-btn bg-blue-500 clickable" data-difficulty="2" aria-label="选择简单难度">2级 (简单)</button>
+                    <button class="difficulty-btn bg-green-500 clickable" data-difficulty="1" aria-label="选择入门难度">1级 (入门)</button>
+                </div>
+            </div>
+            
+            <!-- 数独棋盘 -->
+            <div id="sudoku-board" class="grid grid-cols-9 gap-0 mx-auto w-fit border-2 border-sudoku-thick p-1 select-none" aria-label="数独游戏棋盘">
+                <!-- 数独格子将通过JS动态生成 -->
+            </div>
+        </div>
+        
+        <!-- 侧边数字键盘和说明 -->
+        <div class="w-full lg:w-1/3 flex flex-col items-center justify-start">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">数字键盘</h2>
+            <div class="grid grid-cols-3 gap-2 mb-6">
+                <div class="number-key clickable" data-number="1" aria-label="输入数字1">1</div>
+                <div class="number-key clickable" data-number="2" aria-label="输入数字2">2</div>
+                <div class="number-key clickable" data-number="3" aria-label="输入数字3">3</div>
+                <div class="number-key clickable" data-number="4" aria-label="输入数字4">4</div>
+                <div class="number-key clickable" data-number="5" aria-label="输入数字5">5</div>
+                <div class="number-key clickable" data-number="6" aria-label="输入数字6">6</div>
+                <div class="number-key clickable" data-number="7" aria-label="输入数字7">7</div>
+                <div class="number-key clickable" data-number="8" aria-label="输入数字8">8</div>
+                <div class="number-key clickable" data-number="9" aria-label="输入数字9">9</div>
+            </div>
+            
+            <div class="bg-white p-4 rounded-lg shadow-md w-full max-w-xs">
+                <h3 class="text-lg font-semibold mb-3 text-gray-700">游戏说明</h3>
+                <ul class="text-gray-600 text-sm space-y-2">
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 点击格子选择要填充的位置</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 点击数字键盘输入数字</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 在一个9×9的方格中填入数字1至9，使得每一行、每一列以及每一个3×3的小宫格（共9个）内，数字1至9都不重复</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 可切换正向计时/倒计时模式</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 可选择不同难度</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 可通过蓝牙连接外部设备</li>
+                    <li><i class="fa fa-check-circle text-secondary mr-1"></i> 可在排行榜内查看历史记录和错误次数</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 胜利提示模态框 -->
+    <div id="win-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden modal-overlay">
+        <div class="bg-white p-8 rounded-xl text-center max-w-md w-full">
+            <h2 class="text-2xl font-bold text-secondary mb-2">恭喜完成!</h2>
+            <p class="text-gray-600 mb-4">你成功解决了这个数独难题</p>
+            <p class="text-gray-700 mb-2">用时: <span id="win-time" class="font-bold"></span></p>
+            <p class="text-gray-700 mb-6 flex items-center justify-center">
+                <span class="error-icon inline-block mr-2"><i class="fa fa-times-circle"></i></span>
+                错误次数: <span id="win-errors" class="font-bold text-danger"></span>
+            </p>
+            <div class="mb-6">
+                <label class="block text-gray-700 mb-2">输入你的名字:</label>
+                <input type="text" id="player-name" class="px-3 py-2 border border-gray-300 rounded-md w-full" placeholder="你的名字">
+            </div>
+            <button id="save-score-btn" class="bg-primary text-white px-6 py-2 rounded-lg font-medium hover:bg-primary/80 transition-colors clickable">
+                保存成绩
+            </button>
+        </div>
+    </div>
+    
+    <!-- 排行榜模态框 -->
+    <div id="ranking-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden modal-overlay">
+        <div class="bg-white p-8 rounded-xl max-w-md w-full">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 text-center">成绩排行榜</h2>
+            <div class="mb-4">
+                <select id="ranking-difficulty" class="w-full px-3 py-2 border border-gray-300 rounded-md">
+                    <option value="all">所有难度</option>
+                    <option value="5">5级 (大师)</option>
+                    <option value="4">4级 (困难)</option>
+                    <option value="3">3级 (中等)</option>
+                    <option value="2">2级 (简单)</option>
+                    <option value="1">1级 (入门)</option>
+                </select>
+            </div>
+            <div id="ranking-list" class="max-h-80 overflow-y-auto space-y-2 mb-6">
+                <!-- 排行榜内容将通过JS动态生成 -->
+            </div>
+            <button id="close-ranking-btn" class="bg-gray-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-gray-700 transition-colors w-full clickable">
+                关闭
+            </button>
+        </div>
+    </div>
+    
+    <!-- 蓝牙设备选择连接窗口 -->
+    <div id="bluetooth-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden modal-overlay">
+        <div class="bg-white p-6 rounded-xl max-w-md w-full slide-in">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-gray-800 text-center w-full">蓝牙设备连接</h2>
+                <button id="close-bluetooth-btn" class="absolute right-6 top-6 text-gray-500 hover:text-gray-700 clickable">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            
+            <!-- 搜索进度指示器 -->
+            <div id="search-progress-container" class="mb-4 hidden">
+                <div class="search-step">
+                    <i class="fa fa-check-circle mr-1"></i>
+                    <span id="search-step-text">正在请求蓝牙权限...</span>
+                </div>
+                <div class="search-progress">
+                    <div id="search-progress-bar" class="search-progress-bar" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <!-- 连接状态指示 -->
+            <div id="connection-status" class="mb-4 p-3 bg-blue-50 rounded-lg text-blue-800 hidden">
+                <div class="flex items-center">
+                    <i class="fa fa-info-circle mr-2"></i>
+                    <span id="connection-status-text">正在准备连接...</span>
+                </div>
+            </div>
+            
+            <!-- 设备列表 -->
+            <div class="mb-4">
+                <div class="text-sm text-gray-600 mb-2">可用设备 (仅支持UUID:6E400003-B5A3-F393-E0A9-E50E24DCCA9E):</div>
+                <div id="bluetooth-devices" class="max-h-60 overflow-y-auto space-y-2 border rounded-lg">
+                    <!-- 蓝牙设备列表将通过JS动态生成 -->
+                    <div class="p-4 text-center text-gray-500">请确保蓝牙设备已开启并处于可发现模式</div>
+                </div>
+            </div>
+            
+            <!-- 搜索控制 -->
+            <div class="flex gap-2 mb-4">
+                <button id="refresh-devices-btn" class="flex-1 bg-primary text-white py-2 rounded-lg hover:bg-primary/80 transition-colors clickable">
+                    <i class="fa fa-refresh mr-1"></i> 刷新设备列表
+                </button>
+                <button id="stop-search-btn" class="px-4 bg-gray-500 text-white py-2 rounded-lg hover:bg-gray-600 transition-colors hidden clickable">
+                    <i class="fa fa-stop mr-1"></i> 停止
+                </button>
+            </div>
+            
+            <!-- 扩展搜索选项 -->
+            <div id="advanced-search-options" class="mb-4 p-3 bg-gray-50 rounded-lg hidden">
+                <div class="text-sm font-medium mb-2">扩展搜索选项</div>
+                <div class="flex items-center mb-2">
+                    <input type="checkbox" id="search-all-devices" class="form-checkbox mr-2" checked disabled>
+                    <label for="search-all-devices" class="text-sm">搜索所有蓝牙设备</label>
+                </div>
+                <div class="flex items-center">
+                    <input type="range" id="search-duration" min="10" max="30" value="15" class="w-full mr-2">
+                    <span class="text-sm w-8" id="search-duration-value">15秒</span>
+                </div>
+                <label for="search-duration" class="text-xs text-gray-500 block">搜索时长（更长时间可能找到更多设备）</label>
+            </div>
+            
+            <!-- 加载状态 -->
+            <div id="bluetooth-loading" class="text-center py-4 text-gray-500 hidden">
+                <i class="fa fa-spinner fa-spin mr-2 pulse-animation"></i>
+                <span>正在搜索蓝牙设备...</span>
+                <div class="mt-2 text-xs text-gray-400">请确保设备已开启并处于可配对状态</div>
+            </div>
+            
+            <!-- 错误状态 -->
+            <div id="bluetooth-error" class="text-center py-4 text-danger hidden">
+                <i class="fa fa-exclamation-circle mr-2"></i>
+                <span id="error-message">无法搜索到蓝牙设备</span>
+                <div class="mt-2 text-xs text-gray-500">请检查设备是否开启、电池是否充足</div>
+            </div>
+            
+            <!-- 连接帮助 -->
+            <div class="text-xs text-gray-500 mt-4 p-3 bg-gray-50 rounded-lg">
+                <div class="font-medium mb-1">连接帮助:</div>
+                <ul class="list-disc list-inside space-y-1">
+                    <li>确保蓝牙设备已开机并处于可发现模式</li>
+                    <li>设备与电脑距离不要太远（建议10米内）</li>
+                    <li>部分设备需要先配对才能连接</li>
+                    <li>如果连接失败，请尝试重新搜索</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // 添加错误日志记录函数
+            function logError(message, error) {
+                console.error(`${message}:`, error);
+                // 在监控窗口记录错误
+                addMonitorRecord('error', `${message}: ${error.message || error}`);
+            }
+            
+           // 监控窗口相关变量
+let monitorRecords = [];
+let isMonitorMinimized = false;
+
+// 获取监控窗口DOM元素
+const dataMonitor = document.getElementById('data-monitor');
+const openMonitorBtn = document.getElementById('open-monitor-btn');
+const closeMonitorBtn = document.getElementById('close-monitor-btn');
+const clearMonitorBtn = document.getElementById('clear-monitor-btn');
+const toggleMonitorBtn = document.getElementById('toggle-monitor-btn');
+const monitorContent = document.getElementById('monitor-content');
+const monitorStats = document.getElementById('monitor-stats');
+const showOutgoingCheckbox = document.getElementById('show-outgoing');
+const showIncomingCheckbox = document.getElementById('show-incoming');
+
+// 添加监控记录
+function addMonitorRecord(direction, data) {
+    const timestamp = new Date().toLocaleTimeString();
+    const record = {
+        id: Date.now(),
+        direction,
+        data,
+        timestamp
+    };
+    
+    monitorRecords.push(record);
+    updateMonitorDisplay();
+    
+    // 更新统计信息
+    monitorStats.textContent = `${monitorRecords.length} 条记录`;
+}
+
+// 更新监控显示
+function updateMonitorDisplay() {
+    monitorContent.innerHTML = '';
+    
+    const showOutgoing = showOutgoingCheckbox.checked;
+    const showIncoming = showIncomingCheckbox.checked;
+    
+    const filteredRecords = monitorRecords.filter(record => 
+        (record.direction === 'outgoing' && showOutgoing) || 
+        (record.direction === 'incoming' && showIncoming)
+    );
+    
+    filteredRecords.forEach(record => {
+        const entry = document.createElement('div');
+        entry.className = `monitor-entry monitor-${record.direction}`;
+        
+        const directionText = record.direction === 'outgoing' ? '发送 →' : 
+                             record.direction === 'incoming' ? '← 接收' : '⚠️ 错误';
+        entry.innerHTML = `
+            <span class="monitor-timestamp">${record.timestamp}</span>
+            <span class="font-semibold">${directionText}</span>
+            <div class="mt-1">${record.data}</div>
+        `;
+        
+        monitorContent.appendChild(entry);
+    });
+    
+    // 自动滚动到底部
+    monitorContent.scrollTop = monitorContent.scrollHeight;
+}
+
+// 清空监控记录
+function clearMonitorRecords() {
+    monitorRecords = [];
+    monitorContent.innerHTML = '';
+    monitorStats.textContent = '0 条记录';
+}
+
+// 切换监控窗口最小化状态
+function toggleMonitorMinimized() {
+    isMonitorMinimized = !isMonitorMinimized;
+    
+    if (isMonitorMinimized) {
+        dataMonitor.classList.add('h-12', 'overflow-hidden');
+        dataMonitor.classList.remove('max-h-96');
+        toggleMonitorBtn.innerHTML = '<i class="fa fa-window-maximize"></i>';
+    } else {
+        dataMonitor.classList.remove('h-12', 'overflow-hidden');
+        dataMonitor.classList.add('max-h-96');
+        toggleMonitorBtn.innerHTML = '<i class="fa fa-window-minimize"></i>';
+    }
+}
+
+// 监控窗口事件监听 - 添加错误处理
+openMonitorBtn.addEventListener('click', () => {
+    try {
+        dataMonitor.classList.remove('hidden');
+        openMonitorBtn.classList.add('hidden');
+    } catch (error) {
+        logError('打开监控窗口失败', error);
+    }
+});
+
+closeMonitorBtn.addEventListener('click', () => {
+    try {
+        dataMonitor.classList.add('hidden');
+        openMonitorBtn.classList.remove('hidden');
+    } catch (error) {
+        logError('关闭监控窗口失败', error);
+    }
+});
+
+clearMonitorBtn.addEventListener('click', clearMonitorRecords);
+toggleMonitorBtn.addEventListener('click', toggleMonitorMinimized);
+showOutgoingCheckbox.addEventListener('change', updateMonitorDisplay);
+showIncomingCheckbox.addEventListener('change', updateMonitorDisplay);
+
+// 修改蓝牙相关函数以记录数据传输
+
+// 在sendBluetoothData函数中添加记录
+function sendBluetoothData(data) {
+    if (!isBluetoothConnected || !bluetoothCharacteristic) return;
+    
+    // 记录发送的数据
+    addMonitorRecord('outgoing', data);
+    
+    const encoder = new TextEncoder();
+    bluetoothCharacteristic.writeValue(encoder.encode(data))
+        .catch(error => {
+            logError('蓝牙发送数据错误', error);
+        });
+}
+
+// 在handleCharacteristicValueChanged函数中添加记录
+function handleCharacteristicValueChanged(event) {
+    try {
+        const value = event.target.value;
+        const data = new TextDecoder().decode(value);
+        
+        // 记录接收的数据
+        addMonitorRecord('incoming', data);
+        
+        console.log('接收到蓝牙数据:', data);
+        speak(`收到蓝牙数据: ${data}`);
+        
+        // 处理接收到的命令
+        const [command, ...params] = data.split(':');
+        switch(command) {
+            case 'number':
+                if (params.length > 0) {
+                    const number = parseInt(params[0]);
+                    if (number >= 1 && number <= 9) {
+                        inputNumber(number);
+                    }
+                }
+                break;
+            case 'erase':
+                eraseNumber();
+                break;
+            case 'start':
+                startNewGame();
+                break;
+            case 'reset':
+                resetGame();
+                break;
+            case 'difficulty':
+                if (params.length > 0) {
+                    const difficulty = parseInt(params[0]);
+                    if (difficulty >= 1 && difficulty <= 5) {
+                        // 找到对应的难度按钮并触发点击
+                        const btn = document.querySelector(`[data-difficulty="${difficulty}"]`);
+                        if (btn) btn.click();
+                    }
+                }
+                break;
+        }
+    } catch (error) {
+        logError('处理蓝牙数据失败', error);
+    }
+}
+            // 游戏状态变量
+            let sudokuBoard = [];
+            let originalBoard = [];
+            let solutionBoard = [];
+            let selectedCell = null;
+            let isPlaying = false;
+            let timerInterval = null;
+            let timeElapsed = 0;
+            let isCountdown = false;
+            let countdownTime = 600; // 默认10分钟，单位：秒
+            let currentDifficulty = 3; // 默认中等难度(3级)
+            let speechEnabled = true; // 语音功能开关
+            let errorCount = 0; // 错误计数器
+            
+            // 蓝牙相关变量
+            let bluetoothDevice = null;
+            let bluetoothServer = null;
+            let bluetoothCharacteristic = null;
+            let isBluetoothConnected = false;
+            let isSearching = false; // 是否正在搜索设备
+            let searchTimer = null; // 搜索计时器
+            
+            // 要筛选的UUID
+            const TARGET_UUID = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
+            
+            // 语音蓝牙模块专用UUID
+            const SPEECH_SERVICE_UUID = "0000ffb0-0000-1000-8000-00805f9b34fb"; // 语音服务UUID
+            const SPEECH_CHARACTERISTIC_UUID = "0000ffb2-0000-1000-8000-00805f9b34fb"; // 语音特征UUID
+            let speechCharacteristic = null; // 语音特征对象
+            
+            // 语音合成相关变量
+            const speechSynthesis = window.speechSynthesis;
+            let voices = [];
+            let chineseVoice = null;
+            
+            // 难度级别对应的挖空数量（数字越大难度越高）
+            const difficultyLevels = {
+                1: 20,  // 入门
+                2: 30,  // 简单
+                3: 40,  // 中等
+                4: 50,  // 困难
+                5: 60   // 大师
+            };
+            const difficultyNames = {
+                1: "1级 (入门)",
+                2: "2级 (简单)",
+                3: "3级 (中等)",
+                4: "4级 (困难)",
+                5: "5级 (大师)"
+            };
+            
+            // 获取DOM元素
+            const sudokuBoardEl = document.getElementById('sudoku-board');
+            const timerDisplay = document.getElementById('timer-display');
+            const errorCountEl = document.getElementById('error-count'); // 错误计数显示元素
+            const timerToggle = document.getElementById('timer-toggle');
+            const countdownSettings = document.getElementById('countdown-settings');
+            const countdownInput = document.getElementById('countdown-input');
+            const startBtn = document.getElementById('start-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const eraseBtn = document.getElementById('erase-btn');
+            const rankingBtn = document.getElementById('ranking-btn');
+            const toggleSpeechBtn = document.getElementById('toggle-speech-btn');
+            const numberKeys = document.querySelectorAll('.number-key');
+            const difficultyBtns = document.querySelectorAll('[data-difficulty]');
+            const winModal = document.getElementById('win-modal');
+            const winTime = document.getElementById('win-time');
+            const winErrors = document.getElementById('win-errors'); // 胜利模态框中的错误计数
+            const playerNameInput = document.getElementById('player-name');
+            const saveScoreBtn = document.getElementById('save-score-btn');
+            const rankingModal = document.getElementById('ranking-modal');
+            const rankingList = document.getElementById('ranking-list');
+            const rankingDifficulty = document.getElementById('ranking-difficulty');
+            const closeRankingBtn = document.getElementById('close-ranking-btn');
+            
+            // 蓝牙相关DOM元素
+            const bluetoothBtn = document.getElementById('bluetooth-btn');
+            const bluetoothStatus = document.getElementById('bluetooth-status');
+            const bluetoothModal = document.getElementById('bluetooth-modal');
+            const bluetoothDevices = document.getElementById('bluetooth-devices');
+            const bluetoothLoading = document.getElementById('bluetooth-loading');
+            const bluetoothError = document.getElementById('bluetooth-error');
+            const closeBluetoothBtn = document.getElementById('close-bluetooth-btn');
+            const refreshDevicesBtn = document.getElementById('refresh-devices-btn');
+            const stopSearchBtn = document.getElementById('stop-search-btn');
+            const connectionStatus = document.getElementById('connection-status');
+            const connectionStatusText = document.getElementById('connection-status-text');
+            const errorMessage = document.getElementById('error-message');
+            const searchProgressContainer = document.getElementById('search-progress-container');
+            const searchProgressBar = document.getElementById('search-progress-bar');
+            const searchStepText = document.getElementById('search-step-text');
+            const advancedSearchOptions = document.getElementById('advanced-search-options');
+            const searchAllDevicesCheckbox = document.getElementById('search-all-devices');
+            const searchDurationSlider = document.getElementById('search-duration');
+            const searchDurationValue = document.getElementById('search-duration-value');
+            
+            // 初始化语音合成
+            function initSpeech() {
+                try {
+                    // 加载可用语音
+                    function loadVoices() {
+                        voices = speechSynthesis.getVoices();
+                        // 尝试找到中文语音
+                        chineseVoice = voices.find(voice => 
+                            voice.lang.includes('zh-CN') || 
+                            voice.lang.includes('zh') ||
+                            voice.name.includes('Chinese')
+                        );
+                        
+                        // 如果找不到中文语音，使用默认语音
+                        if (!chineseVoice) {
+                            chineseVoice = voices[0] || null;
+                        }
+                    }
+                    
+                    // 当语音列表加载完成时
+                    speechSynthesis.onvoiceschanged = loadVoices;
+                    
+                    // 初始化加载
+                    loadVoices();
+                } catch (error) {
+                    logError('初始化语音合成失败', error);
+                    // 即使语音初始化失败，游戏仍可继续
+                    speechEnabled = false;
+                    toggleSpeechBtn.innerHTML = '<i class="fa fa-volume-off mr-1"></i> 语音不可用';
+                }
+            }
+            
+            // 语音播报函数 - 同时发送到蓝牙语音模块
+            function speak(text) {
+                try {
+                    // 1. 浏览器本地播报
+                    if (speechEnabled && speechSynthesis) {
+                        // 停止任何正在进行的语音
+                        speechSynthesis.cancel();
+                        
+                        // 创建语音实例
+                        const utterance = new SpeechSynthesisUtterance(text);
+                        
+                        // 设置语音属性
+                        utterance.lang = 'zh-CN';
+                        utterance.volume = 1; // 音量 (0-1)
+                        utterance.rate = 1;   // 语速 (0.1-10)
+                        utterance.pitch = 1;  // 音调 (0-2)
+                        
+                        // 如果找到中文语音，使用它
+                        if (chineseVoice) {
+                            utterance.voice = chineseVoice;
+                        }
+                        
+                        // 播放语音
+                        speechSynthesis.speak(utterance);
+                    }
+                    
+                    // 2. 同步发送到蓝牙语音模块
+                    if (isBluetoothConnected) {
+                        sendSpeechOverBluetooth(text);
+                    }
+                } catch (error) {
+                    logError('语音播报失败', error);
+                }
+            }
+            
+            // 发送语音到蓝牙模块
+            async function sendSpeechOverBluetooth(text) {
+                try {
+                    if (!isBluetoothConnected || !speechCharacteristic) {
+                        console.warn("蓝牙未连接或语音特征未初始化，无法发送语音");
+                        return false;
+                    }
+                    
+                    // 文本编码为UTF-8字节数组，添加[SPEECH]前缀便于模块识别
+                    const encoder = new TextEncoder();
+                    const speechData = encoder.encode(`[SPEECH]${text}`);
+                    
+                    // 发送数据到蓝牙模块
+                    await speechCharacteristic.writeValue(speechData);
+                    console.log(`已通过蓝牙发送语音: ${text}`);
+                    return true;
+                } catch (error) {
+                    logError('蓝牙语音发送失败', error);
+                    return false;
+                }
+            }
+            
+            // 初始化数独棋盘
+            function initializeBoard() {
+                try {
+                    sudokuBoardEl.innerHTML = '';
+                    sudokuBoard = Array(9).fill().map(() => Array(9).fill(0));
+                    originalBoard = Array(9).fill().map(() => Array(9).fill(0));
+                    solutionBoard = Array(9).fill().map(() => Array(9).fill(0));
+                    
+                    // 创建格子元素
+                    for (let row = 0; row < 9; row++) {
+                        for (let col = 0; col < 9; col++) {
+                            const cell = document.createElement('div');
+                            cell.classList.add('sudoku-cell', 'clickable');
+                            
+                            // 添加粗边框用于分隔3x3宫格
+                            if ((col + 1) % 3 === 0 && col !== 8) {
+                                cell.classList.add('sudoku-cell-thick-right');
+                            }
+                            if ((row + 1) % 3 === 0 && row !== 8) {
+                                cell.classList.add('sudoku-cell-thick-bottom');
+                            }
+                            
+                            cell.dataset.row = row;
+                            cell.dataset.col = col;
+                            cell.setAttribute('aria-label', `数独单元格 (${row+1},${col+1})`);
+                            
+                            // 为单元格添加点击事件（修复事件绑定问题）
+                            cell.addEventListener('click', function() {
+                                selectCell(row, col, this);
+                            }, { passive: true });
+                            
+                            sudokuBoardEl.appendChild(cell);
+                        }
+                    }
+                } catch (error) {
+                    logError('初始化数独棋盘失败', error);
+                    alert('初始化游戏失败，请刷新页面重试');
+                }
+            }
+            
+            // 选择单元格
+            function selectCell(row, col, cellElement) {
+                try {
+                    // 只有非初始数字的格子可以被选中
+                    if (originalBoard[row][col] !== 0) return;
+                    
+                    // 移除之前选中单元格的样式
+                    if (selectedCell) {
+                        selectedCell.element.classList.remove('bg-primary/20');
+                    }
+                    
+                    // 设置新的选中单元格
+                    selectedCell = {
+                        row,
+                        col,
+                        element: cellElement
+                    };
+                    
+                    // 添加选中样式
+                    cellElement.classList.add('bg-primary/20');
+                    
+                    // 发送选择位置到蓝牙设备
+                    sendBluetoothData(`select:${row},${col}`);
+                } catch (error) {
+                    logError('选择单元格失败', error);
+                }
+            }
+            
+            // 生成完整的数独解
+            function generateFullSudoku() {
+                try {
+                    const board = Array(9).fill().map(() => Array(9).fill(0));
+                    
+                    // 递归填充数独
+                    function fillBoard() {
+                        for (let row = 0; row < 9; row++) {
+                            for (let col = 0; col < 9; col++) {
+                                if (board[row][col] === 0) {
+                                    // 尝试1-9的随机排列
+                                    const numbers = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+                                    
+                                    for (const num of numbers) {
+                                        if (isValidMove(board, row, col, num)) {
+                                            board[row][col] = num;
+                                            
+                                            // 递归填充下一个格子
+                                            if (fillBoard()) {
+                                                return true;
+                                            }
+                                            
+                                            // 回溯
+                                            board[row][col] = 0;
+                                        }
+                                    }
+                                    
+                                    // 没有可用数字，回溯
+                                    return false;
+                                }
+                            }
+                        }
+                        
+                        // 棋盘已填满
+                        return true;
+                    }
+                    
+                    fillBoard();
+                    return board;
+                } catch (error) {
+                    logError('生成数独失败', error);
+                    // 生成失败时返回一个空棋盘
+                    return Array(9).fill().map(() => Array(9).fill(0));
+                }
+            }
+            
+            // 检查移动是否有效
+            function isValidMove(board, row, col, num) {
+                try {
+                    // 检查行
+                    for (let i = 0; i < 9; i++) {
+                        if (board[row][i] === num) return false;
+                    }
+                    
+                    // 检查列
+                    for (let i = 0; i < 9; i++) {
+                        if (board[i][col] === num) return false;
+                    }
+                    
+                    // 检查3x3宫格
+                    const startRow = Math.floor(row / 3) * 3;
+                    const startCol = Math.floor(col / 3) * 3;
+                    
+                    for (let i = 0; i < 3; i++) {
+                        for (let j = 0; j < 3; j++) {
+                            if (board[startRow + i][startCol + j] === num) return false;
+                        }
+                    }
+                    
+                    return true;
+                } catch (error) {
+                    logError('验证移动有效性失败', error);
+                    return false;
+                }
+            }
+            
+            // 挖空生成谜题
+            function createPuzzle(fullBoard, emptyCells) {
+                try {
+                    const puzzle = fullBoard.map(row => [...row]);
+                    let cellsToEmpty = emptyCells;
+                    
+                    while (cellsToEmpty > 0) {
+                        const row = Math.floor(Math.random() * 9);
+                        const col = Math.floor(Math.random() * 9);
+                        
+                        if (puzzle[row][col] !== 0) {
+                            puzzle[row][col] = 0;
+                            cellsToEmpty--;
+                        }
+                    }
+                    
+                    return puzzle;
+                } catch (error) {
+                    logError('创建数独谜题失败', error);
+                    return fullBoard; // 失败时返回完整棋盘
+                }
+            }
+            
+            // 开始新游戏 - 添加错误处理
+            function startNewGame() {
+                try {
+                    // 停止当前计时器
+                    if (timerInterval) {
+                        clearInterval(timerInterval);
+                        timerInterval = null;
+                    }
+                    
+                    // 重置时间和错误计数
+                    timeElapsed = 0;
+                    errorCount = 0;
+                    updateTimerDisplay();
+                    updateErrorCount();
+                    
+                    // 生成数独
+                    const fullSudoku = generateFullSudoku();
+                    // 检查生成是否成功
+                    if (fullSudoku.every(row => row.every(cell => cell === 0))) {
+                        throw new Error("无法生成有效的数独棋盘");
+                    }
+                    
+                    solutionBoard = fullSudoku; // 保存解决方案用于验证
+                    const emptyCells = difficultyLevels[currentDifficulty];
+                    const puzzle = createPuzzle(fullSudoku, emptyCells);
+                    
+                    // 更新棋盘
+                    sudokuBoard = puzzle;
+                    originalBoard = puzzle.map(row => [...row]);
+                    updateBoardDisplay();
+                    
+                    // 开始计时
+                    isPlaying = true;
+                    startTimer();
+                    
+                    // 语音提示
+                    speak(`已开始难度为${currentDifficulty}的数独游戏`);
+                    
+                    // 发送游戏开始信息到蓝牙设备
+                    sendBluetoothData(`start:${currentDifficulty}`);
+                } catch (error) {
+                    logError('开始新游戏失败', error);
+                    alert(`开始游戏失败: ${error.message}，请重试`);
+                }
+            }
+            
+            // 更新错误计数显示
+            function updateErrorCount() {
+                try {
+                    errorCountEl.textContent = errorCount;
+                    
+                    // 发送错误计数到蓝牙设备
+                    sendBluetoothData(`errors:${errorCount}`);
+                } catch (error) {
+                    logError('更新错误计数失败', error);
+                }
+            }
+            
+            // 更新棋盘显示
+            function updateBoardDisplay() {
+                try {
+                    const cells = sudokuBoardEl.querySelectorAll('.sudoku-cell');
+                    
+                    cells.forEach((cell, index) => {
+                        const row = Math.floor(index / 9);
+                        const col = index % 9;
+                        const value = sudokuBoard[row][col];
+                        
+                        cell.textContent = value !== 0 ? value : '';
+                        
+                        // 设置初始数字的样式
+                        if (originalBoard[row][col] !== 0) {
+                            cell.classList.add('text-gray-700', 'font-bold');
+                            cell.classList.remove('text-primary', 'text-danger');
+                        } else {
+                            cell.classList.remove('text-gray-700', 'font-bold');
+                            // 保持用户输入的颜色状态
+                        }
+                    });
+                } catch (error) {
+                    logError('更新棋盘显示失败', error);
+                }
+            }
+            
+            // 输入数字并播报
+            function inputNumber(number) {
+                try {
+                    if (!selectedCell) return;
+                    
+                    const { row, col, element } = selectedCell;
+                    
+                    // 不能修改初始数字
+                    if (originalBoard[row][col] !== 0) return;
+                    
+                    // 更新数值
+                    sudokuBoard[row][col] = number;
+                    element.textContent = number;
+                    element.classList.remove('text-danger');
+                    element.classList.add('text-primary');
+                    
+                    // 检查是否正确并播报结果
+                    if (number !== solutionBoard[row][col]) {
+                        element.classList.remove('text-primary');
+                        element.classList.add('text-danger');
+                        errorCount++; // 增加错误计数
+                        updateErrorCount(); // 更新错误计数显示
+                        speak(`${number}，错误`);
+                    } else {
+                        speak(`${number}，正确`);
+                    }
+                    
+                    // 发送输入的数字到蓝牙设备
+                    sendBluetoothData(`input:${row},${col},${number}`);
+                    
+                    // 检查是否完成
+                    checkCompletion();
+                } catch (error) {
+                    logError('输入数字失败', error);
+                }
+            }
+            
+            // 检查是否完成
+            function checkCompletion() {
+                try {
+                    for (let row = 0; row < 9; row++) {
+                        for (let col = 0; col < 9; col++) {
+                            if (sudokuBoard[row][col] === 0) {
+                                return false; // 还有空格子
+                            }
+                            
+                            // 检查每个数字是否与解决方案一致
+                            if (sudokuBoard[row][col] !== solutionBoard[row][col]) {
+                                return false; // 有错误数字
+                            }
+                        }
+                    }
+                    
+                    // 完成了！
+                    isPlaying = false;
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                    
+                    // 语音提示完成
+                    speak("恭喜你完成了数独挑战！");
+                    
+                    // 显示胜利模态框，包含错误次数
+                    winTime.textContent = formatTime(timeElapsed);
+                    winErrors.textContent = errorCount;
+                    winModal.classList.remove('hidden');
+                    playerNameInput.focus();
+                    
+                    // 发送完成信息到蓝牙设备
+                    sendBluetoothData(`complete:${timeElapsed},${errorCount}`);
+                    
+                    return true;
+                } catch (error) {
+                    logError('检查游戏完成状态失败', error);
+                    return false;
+                }
+            }
+            
+            // 清除选中单元格的数字
+            function eraseNumber() {
+                try {
+                    if (!selectedCell) return;
+                    
+                    const { row, col, element } = selectedCell;
+                    
+                    // 不能清除初始数字
+                    if (originalBoard[row][col] !== 0) return;
+                    
+                    // 清除数值
+                    sudokuBoard[row][col] = 0;
+                    element.textContent = '';
+                    element.classList.remove('text-danger', 'text-primary');
+                    
+                    // 语音提示
+                    speak("已清除");
+                    
+                    // 发送清除信息到蓝牙设备
+                    sendBluetoothData(`erase:${row},${col}`);
+                } catch (error) {
+                    logError('清除数字失败', error);
+                }
+            }
+            
+            // 重置当前游戏
+            function resetGame() {
+                try {
+                    // 恢复初始状态
+                    sudokuBoard = originalBoard.map(row => [...row]);
+                    updateBoardDisplay();
+                    
+                    // 重置计时器和错误计数
+                    if (isPlaying) {
+                        timeElapsed = 0;
+                        errorCount = 0;
+                        updateTimerDisplay();
+                        updateErrorCount();
+                        
+                        if (timerInterval) {
+                            clearInterval(timerInterval);
+                            timerInterval = null;
+                        }
+                        
+                        startTimer();
+                    }
+                    
+                    // 语音提示
+                    speak("游戏已重置");
+                    
+                    // 发送重置信息到蓝牙设备
+                    sendBluetoothData("reset");
+                } catch (error) {
+                    logError('重置游戏失败', error);
+                }
+            }
+            
+            // 开始计时器
+            function startTimer() {
+                try {
+                    if (timerInterval) {
+                        clearInterval(timerInterval);
+                    }
+                    
+                    if (isCountdown) {
+                        // 倒计时模式 - 使用用户设置的时间
+                        countdownTime = parseInt(countdownInput.value) * 60;
+                        timeElapsed = countdownTime;
+                        timerInterval = setInterval(() => {
+                            timeElapsed--;
+                            updateTimerDisplay();
+                            
+                            // 发送时间到蓝牙设备
+                            sendBluetoothData(`time:${timeElapsed}`);
+                            
+                            // 倒计时结束
+                            if (timeElapsed <= 0) {
+                                clearInterval(timerInterval);
+                                timerInterval = null;
+                                isPlaying = false;
+                                speak("时间到！游戏结束。");
+                                alert('时间到！游戏结束。');
+                                
+                                // 发送时间到信息到蓝牙设备
+                                sendBluetoothData("timeout");
+                            } 
+                            // 剩余10秒提醒
+                            else if (timeElapsed === 10) {
+                                speak("剩余10秒");
+                            }
+                        }, 1000);
+                    } else {
+                        // 正向计时模式
+                        timeElapsed = 0;
+                        timerInterval = setInterval(() => {
+                            timeElapsed++;
+                            updateTimerDisplay();
+                            
+                            // 发送时间到蓝牙设备
+                            sendBluetoothData(`time:${timeElapsed}`);
+                        }, 1000);
+                    }
+                } catch (error) {
+                    logError('启动计时器失败', error);
+                }
+            }
+            
+            // 更新计时器显示
+            function updateTimerDisplay() {
+                try {
+                    timerDisplay.textContent = formatTime(timeElapsed);
+                } catch (error) {
+                    logError('更新计时器显示失败', error);
+                }
+            }
+            
+            // 格式化时间显示
+            function formatTime(seconds) {
+                try {
+                    const mins = Math.floor(seconds / 60);
+                    const secs = seconds % 60;
+                    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+                } catch (error) {
+                    logError('格式化时间失败', error);
+                    return "00:00";
+                }
+            }
+            
+            // 切换计时模式
+            function toggleTimerMode() {
+                try {
+                    isCountdown = !isCountdown;
+                    
+                    if (isCountdown) {
+                        timerToggle.innerHTML = '<i class="fa fa-clock-o mr-1"></i> 正向计时';
+                        countdownSettings.classList.remove('hidden');
+                        countdownSettings.classList.add('flex');
+                        speak("已切换到倒计时模式");
+                    } else {
+                        timerToggle.innerHTML = '<i class="fa fa-clock-o mr-1"></i> 倒计时';
+                        countdownSettings.classList.remove('flex');
+                        countdownSettings.classList.add('hidden');
+                        speak("已切换到正向计时模式");
+                    }
+                    
+                    // 如果游戏正在进行，重启计时器
+                    if (isPlaying) {
+                        clearInterval(timerInterval);
+                        timerInterval = null;
+                        startTimer();
+                    }
+                    
+                    // 发送计时模式切换信息到蓝牙设备
+                    sendBluetoothData(`timer:${isCountdown ? 'countdown' : 'stopwatch'}`);
+                } catch (error) {
+                    logError('切换计时模式失败', error);
+                }
+            }
+            
+            // 切换语音功能
+            function toggleSpeech() {
+                try {
+                    speechEnabled = !speechEnabled;
+                    
+                    if (speechEnabled) {
+                        toggleSpeechBtn.innerHTML = '<i class="fa fa-volume-up mr-1"></i> 语音开关';
+                        speak("语音功能已开启");
+                    } else {
+                        toggleSpeechBtn.innerHTML = '<i class="fa fa-volume-off mr-1"></i> 语音开关';
+                        // 停止任何正在播放的语音
+                        speechSynthesis.cancel();
+                    }
+                    
+                    // 发送语音模式切换信息到蓝牙设备
+                    sendBluetoothData(`speech:${speechEnabled ? 'on' : 'off'}`);
+                } catch (error) {
+                    logError('切换语音功能失败', error);
+                }
+            }
+            
+            // 设置难度
+            function setDifficulty(difficulty) {
+                try {
+                    currentDifficulty = parseInt(difficulty);
+                    
+                    // 更新按钮样式
+                    difficultyBtns.forEach(btn => {
+                        btn.classList.remove('ring-2', 'ring-offset-2', 'ring-primary');
+                    });
+                    event.currentTarget.classList.add('ring-2', 'ring-offset-2', 'ring-primary');
+                    
+                    // 语音提示难度
+                    speak(`已选择难度${currentDifficulty}`);
+                    
+                    // 如果游戏不在进行中，开始新游戏
+                    if (!isPlaying) {
+                        startNewGame();
+                    }
+                    
+                    // 发送难度设置信息到蓝牙设备
+                    sendBluetoothData(`difficulty:${currentDifficulty}`);
+                } catch (error) {
+                    logError('设置难度失败', error);
+                }
+            }
+            
+            // 保存成绩到本地存储
+            function saveScore() {
+                try {
+                    const playerName = playerNameInput.value.trim() || '匿名玩家';
+                    const timeInSeconds = timeElapsed;
+                    const difficulty = currentDifficulty;
+                    
+                    // 从本地存储获取现有成绩
+                    let scores = JSON.parse(localStorage.getItem('sudokuScores') || '[]');
+                    
+                    // 添加新成绩，包含错误次数
+                    scores.push({
+                        name: playerName,
+                        time: timeInSeconds,
+                        difficulty: difficulty,
+                        errors: errorCount, // 保存错误次数
+                        date: new Date().toISOString()
+                    });
+                    
+                    // 保存回本地存储
+                    localStorage.setItem('sudokuScores', JSON.stringify(scores));
+                    
+                    // 隐藏胜利模态框
+                    winModal.classList.add('hidden');
+                    
+                    // 语音提示
+                    speak(`恭喜您，成绩已保存`);
+                    
+                    // 显示排行榜
+                    showRanking();
+                    
+                    // 发送成绩信息到蓝牙设备
+                    sendBluetoothData(`score:${playerName},${timeInSeconds},${errorCount}`);
+                } catch (error) {
+                    logError('保存成绩失败', error);
+                    alert('保存成绩失败，请重试');
+                }
+            }
+            
+            // 显示排行榜
+            function showRanking() {
+                try {
+                    const selectedDifficulty = rankingDifficulty.value;
+                    
+                    // 从本地存储获取成绩
+                    let scores = JSON.parse(localStorage.getItem('sudokuScores') || '[]');
+                    
+                    // 根据选择的难度筛选成绩
+                    if (selectedDifficulty !== 'all') {
+                        scores = scores.filter(score => score.difficulty === parseInt(selectedDifficulty));
+                    }
+                    
+                    // 按时间排序（升序，时间越短越好），时间相同则按错误次数排序
+                    scores.sort((a, b) => {
+                        if (a.time === b.time) {
+                            return a.errors - b.errors; // 错误次数少的排在前面
+                        }
+                        return a.time - b.time;
+                    });
+                    
+                    // 只显示前10名
+                    const topScores = scores.slice(0, 10);
+                    
+                    // 更新排行榜显示
+                    rankingList.innerHTML = '';
+                    
+                    if (topScores.length === 0) {
+                        rankingList.innerHTML = '<div class="text-center py-4 text-gray-500">暂无成绩记录</div>';
+                        return;
+                    }
+                    
+                    topScores.forEach((score, index) => {
+                        const scoreEl = document.createElement('div');
+                        scoreEl.className = 'flex justify-between items-center p-2 border-b border-gray-100';
+                        
+                        // 前三名添加特殊样式
+                        let rankClass = '';
+                        if (index === 0) rankClass = 'text-yellow-500 font-bold';
+                        else if (index === 1) rankClass = 'text-gray-400 font-bold';
+                        else if (index === 2) rankClass = 'text-amber-700 font-bold';
+                        
+                        scoreEl.innerHTML = `
+                            <div class="flex items-center">
+                                <span class="w-8 ${rankClass}">#${index + 1}</span>
+                                <span class="ml-2">${score.name}</span>
+                            </div>
+                            <div class="flex items-center">
+                                <span class="mr-2 text-sm px-2 py-1 bg-gray-100 rounded">${difficultyNames[score.difficulty]}</span>
+                                <span class="mr-4 font-medium">${formatTime(score.time)}</span>
+                                <span class="text-danger text-sm flex items-center">
+                                    <i class="fa fa-times-circle mr-1"></i> ${score.errors}
+                                </span>
+                            </div>
+                        `;
+                        
+                        rankingList.appendChild(scoreEl);
+                    });
+                    
+                    // 显示排行榜模态框
+                    rankingModal.classList.remove('hidden');
+                } catch (error) {
+                    logError('显示排行榜失败', error);
+                    alert('无法加载排行榜，请重试');
+                }
+            }
+            
+            // 更新搜索进度
+            function updateSearchProgress(percent, stepText) {
+                try {
+                    searchProgressBar.style.width = `${percent}%`;
+                    searchStepText.textContent = stepText;
+                    
+                    // 为当前步骤添加高亮
+                    const steps = document.querySelectorAll('.search-step');
+                    steps.forEach(step => step.classList.remove('search-step-active'));
+                    searchStepText.parentElement.classList.add('search-step-active');
+                } catch (error) {
+                    logError('更新搜索进度失败', error);
+                }
+            }
+            
+            // 蓝牙相关函数
+            function requestBluetoothDevice() {
+                try {
+                    // 重置UI状态
+                    bluetoothDevices.innerHTML = '';
+                    bluetoothLoading.classList.remove('hidden');
+                    bluetoothError.classList.add('hidden');
+                    connectionStatus.classList.add('hidden');
+                    refreshDevicesBtn.classList.add('hidden');
+                    stopSearchBtn.classList.remove('hidden');
+                    bluetoothModal.classList.remove('hidden');
+                    searchProgressContainer.classList.remove('hidden');
+                    
+                    // 获取用户设置的搜索时长
+                    const searchDuration = parseInt(searchDurationSlider.value);
+                    updateSearchProgress(0, "正在初始化蓝牙搜索...");
+                    
+                    // 更新状态
+                    isSearching = true;
+                    speak(`开始搜索蓝牙设备，将持续${searchDuration}秒，请稍候`);
+                    
+                    // 筛选指定UUID的设备
+                    const options = {
+                        filters: [{ services: [TARGET_UUID] }],
+                        optionalServices: [SPEECH_SERVICE_UUID]
+                    };
+                    
+                    // 超时设置
+                    searchTimer = setTimeout(() => {
+                        if (isSearching) {
+                            stopBluetoothSearch();
+                            if (bluetoothDevices.children.length === 0) {
+                                showBluetoothError(`搜索已超时（${searchDuration}秒），未发现UUID为${TARGET_UUID}的设备`);
+                            } else {
+                                addMonitorRecord('system', `搜索完成，找到 ${bluetoothDevices.children.length} 个设备`);
+                            }
+                        }
+                    }, searchDuration * 1000);
+                    
+                    // 更新搜索进度
+                    let progress = 0;
+                    const progressInterval = setInterval(() => {
+                        if (isSearching) {
+                            progress += 100 / (searchDuration * 10); // 每100ms更新一次
+                            updateSearchProgress(
+                                Math.min(progress, 90), 
+                                `正在搜索UUID为${TARGET_UUID}的设备...（剩余 ${Math.ceil((searchDuration * 1000 - (Date.now() - searchStartTime)) / 1000)} 秒）`
+                            );
+                        } else {
+                            clearInterval(progressInterval);
+                        }
+                    }, 100);
+                    
+                    const searchStartTime = Date.now();
+                    
+                    // 请求蓝牙设备 - 只筛选指定UUID
+                    navigator.bluetooth.requestDevice(options)
+                    .then(device => {
+                        updateSearchProgress(95, "发现设备，正在处理...");
+                        // 添加设备到列表
+                        addBluetoothDeviceToList(device);
+                        
+                        // 继续搜索更多设备
+                        return navigator.bluetooth.requestDevice(options);
+                    })
+                    .then(device => {
+                        // 添加第二个设备
+                        addBluetoothDeviceToList(device);
+                        return navigator.bluetooth.requestDevice(options);
+                    })
+                    .catch(error => {
+                        // 多次尝试后失败是正常的，特别是当只有一个设备时
+                        if (error.name !== 'NotFoundError' || bluetoothDevices.children.length === 0) {
+                            logError('蓝牙设备请求错误', error);
+                            
+                            // 只有在没有找到任何设备时才显示错误
+                            if (bluetoothDevices.children.length === 0) {
+                                // 根据错误类型显示不同信息
+                                if (error.name === 'NotFoundError') {
+                                    showBluetoothError(`未找到UUID为${TARGET_UUID}的蓝牙设备，请确保设备已开启并处于可发现模式`);
+                                } else if (error.name === 'NotAllowedError') {
+                                    showBluetoothError("蓝牙访问被拒绝，请允许浏览器访问蓝牙");
+                                } else if (error.name === 'SecurityError') {
+                                    showBluetoothError("安全设置阻止了蓝牙访问，请检查浏览器权限");
+                                } else {
+                                    showBluetoothError(`搜索失败: ${error.message}`);
+                                }
+                            }
+                        }
+                        
+                        // 即使有错误，但如果已经找到设备，也不显示错误
+                        if (bluetoothDevices.children.length > 0) {
+                            bluetoothLoading.classList.add('hidden');
+                            refreshDevicesBtn.classList.remove('hidden');
+                            stopSearchBtn.classList.add('hidden');
+                            updateSearchProgress(100, "搜索完成，找到可用设备");
+                        }
+                    });
+                } catch (error) {
+                    logError('请求蓝牙设备失败', error);
+                    showBluetoothError(`蓝牙功能初始化失败: ${error.message}`);
+                }
+            }
+            
+            // 停止蓝牙搜索
+            function stopBluetoothSearch() {
+                try {
+                    clearTimeout(searchTimer);
+                    isSearching = false;
+                    bluetoothLoading.classList.add('hidden');
+                    refreshDevicesBtn.classList.remove('hidden');
+                    stopSearchBtn.classList.add('hidden');
+                    updateSearchProgress(100, "搜索已停止");
+                } catch (error) {
+                    logError('停止蓝牙搜索失败', error);
+                }
+            }
+            
+            // 显示蓝牙错误
+            function showBluetoothError(message) {
+                try {
+                    errorMessage.textContent = message;
+                    bluetoothError.classList.remove('hidden');
+                    bluetoothLoading.classList.add('hidden');
+                    updateSearchProgress(100, "搜索失败");
+                    
+                    // 提供扩展搜索选项
+                    advancedSearchOptions.classList.remove('hidden');
+                } catch (error) {
+                    logError('显示蓝牙错误失败', error);
+                }
+            }
+            
+            // 添加蓝牙设备到列表
+            function addBluetoothDeviceToList(device) {
+                try {
+                    // 检查设备是否已在列表中
+                    const existingDevice = document.querySelector(`[data-device-id="${device.id}"]`);
+                    if (existingDevice) {
+                        return; // 设备已存在，不重复添加
+                    }
+                    
+                    const deviceItem = document.createElement('div');
+                    deviceItem.className = 'p-3 border-b last:border-0 hover:bg-gray-50 cursor-pointer transition-colors flex justify-between items-center clickable';
+                    deviceItem.dataset.deviceId = device.id;
+                    
+                    // 识别数独相关设备
+                    let deviceType = '';
+                    if (device.name && device.name.toLowerCase().includes('sudoku')) {
+                        deviceType = '<span class="ml-2 text-xs px-1.5 py-0.5 bg-green-100 text-green-800 rounded">数独设备</span>';
+                    } else if (device.name && device.name.toLowerCase().includes('ble')) {
+                        deviceType = '<span class="ml-2 text-xs px-1.5 py-0.5 bg-blue-100 text-blue-800 rounded">BLE设备</span>';
+                    }
+                    
+                    deviceItem.innerHTML = `
+                        <div>
+                            <div class="font-medium">${device.name || '未知设备'} ${deviceType}</div>
+                            <div class="text-sm text-gray-500">${device.id}</div>
+                        </div>
+                        <i class="fa fa-arrow-right text-gray-400"></i>
+                    `;
+                    
+                    deviceItem.addEventListener('click', () => connectToDevice(device));
+                    bluetoothDevices.appendChild(deviceItem);
+                    
+                    // 如果这是第一个设备，隐藏提示文本
+                    if (bluetoothDevices.children.length === 1) {
+                        bluetoothDevices.innerHTML = '';
+                        bluetoothDevices.appendChild(deviceItem);
+                    }
+                    
+                    // 添加发现设备记录
+                    addMonitorRecord('system', `发现设备: ${device.name || '未知设备'} (${device.id})`);
+                } catch (error) {
+                    logError('添加蓝牙设备到列表失败', error);
+                }
+            }
+            
+            // 连接到蓝牙设备
+            function connectToDevice(device) {
+                try {
+                    // 显示连接状态
+                    bluetoothDevices.innerHTML = '';
+                    bluetoothLoading.classList.remove('hidden');
+                    connectionStatus.classList.remove('hidden');
+                    connectionStatusText.textContent = `正在连接到 ${device.name || '未知设备'}...`;
+                    refreshDevicesBtn.classList.add('hidden');
+                    stopSearchBtn.classList.add('hidden');
+                    
+                    speak(`正在连接到${device.name || '蓝牙设备'}`);
+                    updateSearchProgress(0, "正在建立连接...");
+                    
+                    device.addEventListener('gattserverdisconnected', handleDisconnection);
+                    
+                    // 连接到GATT服务器
+                    device.gatt.connect()
+                    .then(server => {
+                        updateSearchProgress(30, "已连接到设备，正在查找服务...");
+                        connectionStatusText.textContent = `已连接到设备，正在初始化服务...`;
+                        bluetoothServer = server;
+                        // 获取目标服务
+                        return server.getPrimaryService
+                        return server.getPrimaryService(TARGET_UUID);
+                    })
+                    .then(service => {
+                        updateSearchProgress(60, "找到服务，正在设置特征...");
+                        connectionStatusText.textContent = `正在设置数据通道...`;
+                        
+                        // 获取服务的特征
+                        return Promise.all([
+                            service.getCharacteristics().then(chars => chars[0]),
+                            // 尝试查找语音服务
+                            server.getPrimaryService(SPEECH_SERVICE_UUID)
+                                .then(speechService => speechService.getCharacteristic(SPEECH_CHARACTERISTIC_UUID))
+                                .catch(() => null)
+                        ]);
+                    })
+                    .then(([sudokuChar, speechChar]) => {
+                        updateSearchProgress(80, "正在启用通知功能...");
+                        connectionStatusText.textContent = `正在启用通知...`;
+                        bluetoothDevice = device;
+                        bluetoothCharacteristic = sudokuChar;
+                        
+                        // 如果有专用语音特征则使用，否则使用通用特征
+                        speechCharacteristic = speechChar || sudokuChar;
+                        
+                        // 启用通知
+                        return bluetoothCharacteristic.startNotifications();
+                    })
+                    .then(() => {
+                        updateSearchProgress(100, "连接成功！");
+                        // 设置通知事件监听
+                        bluetoothCharacteristic.addEventListener('characteristicvaluechanged', handleCharacteristicValueChanged);
+                        
+                        // 更新UI
+                        isBluetoothConnected = true;
+                        updateBluetoothUI();
+                        bluetoothModal.classList.add('hidden');
+                        speak(`已成功连接到${bluetoothDevice.name || '蓝牙设备'}，可以开始使用了`);
+                        
+                        // 添加连接成功记录
+                        addMonitorRecord('system', `已连接到 ${bluetoothDevice.name || '未知设备'} (${bluetoothDevice.id})`);
+                    })
+                    .catch(error => {
+                        logError('蓝牙连接错误', error);
+                        connectionStatus.classList.add('hidden');
+                        
+                        // 显示具体错误信息
+                        if (error.name === 'SecurityError') {
+                            showBluetoothError("连接被拒绝，可能需要先在系统设置中配对设备");
+                        } else if (error.name === 'NetworkError') {
+                            showBluetoothError("连接失败，请确保设备在范围内且电量充足");
+                        } else if (error.name === 'NotFoundError') {
+                            showBluetoothError(`未找到UUID为${TARGET_UUID}的服务，请确认这是兼容设备`);
+                        } else {
+                            showBluetoothError(`连接错误: ${error.message}`);
+                        }
+                        
+                        refreshDevicesBtn.classList.remove('hidden');
+                        speak("蓝牙连接失败，请重试");
+                        updateSearchProgress(100, "连接失败");
+                    });
+                } catch (error) {
+                    logError('连接到蓝牙设备失败', error);
+                    showBluetoothError(`连接设备时出错: ${error.message}`);
+                }
+            }
+            
+            // 处理蓝牙设备断开连接
+            function handleDisconnection() {
+                try {
+                    updateBluetoothUI(false);
+                    speak("蓝牙已断开连接");
+                    addMonitorRecord('system', `与 ${bluetoothDevice?.name || '蓝牙设备'} 的连接已断开`);
+                } catch (error) {
+                    logError('处理蓝牙断开连接失败', error);
+                }
+            }
+            
+            // 断开蓝牙连接
+            function disconnectBluetooth() {
+                try {
+                    if (bluetoothDevice && bluetoothDevice.gatt.connected) {
+                        bluetoothDevice.gatt.disconnect();
+                    }
+                    updateBluetoothUI(false);
+                    speak("蓝牙已断开");
+                    addMonitorRecord('system', `已手动断开蓝牙连接`);
+                } catch (error) {
+                    logError('断开蓝牙连接失败', error);
+                }
+            }
+            
+            // 更新蓝牙UI状态
+            function updateBluetoothUI(connected = isBluetoothConnected) {
+                try {
+                    isBluetoothConnected = connected;
+                    
+                    if (connected) {
+                        bluetoothBtn.innerHTML = '<i class="fa fa-bluetooth"></i> 断开蓝牙';
+                        bluetoothBtn.classList.remove('bluetooth-disconnected');
+                        bluetoothBtn.classList.add('bluetooth-connected');
+                        
+                        // 显示设备名称和语音服务状态
+                        let statusText = `<i class="fa fa-bluetooth text-green-500 mr-1"></i>`;
+                        statusText += `<span>已连接 ${bluetoothDevice?.name || ''}</span>`;
+                        
+                        if (speechCharacteristic) {
+                            statusText += speechCharacteristic.uuid === SPEECH_CHARACTERISTIC_UUID 
+                                ? ' (语音服务)' 
+                                : ' (通用通道)';
+                        }
+                        
+                        bluetoothStatus.innerHTML = statusText;
+                        bluetoothStatus.classList.remove('hidden');
+                        bluetoothStatus.classList.add('flex');
+                    } else {
+                        bluetoothBtn.innerHTML = '<i class="fa fa-bluetooth"></i> 蓝牙连接';
+                        bluetoothBtn.classList.remove('bluetooth-connected');
+                        bluetoothBtn.classList.add('bluetooth-disconnected');
+                        bluetoothStatus.innerHTML = '<i class="fa fa-bluetooth text-gray-500 mr-1"></i><span>未连接</span>';
+                        
+                        // 如果之前已连接，则显示状态
+                        if (bluetoothDevice) {
+                            bluetoothStatus.classList.remove('hidden');
+                            bluetoothStatus.classList.add('flex');
+                        }
+                        
+                        // 重置语音特征
+                        speechCharacteristic = null;
+                    }
+                } catch (error) {
+                    logError('更新蓝牙UI状态失败', error);
+                }
+            }
+            
+            // 重新绑定所有事件处理函数，确保它们能正常工作
+            function rebindEvents() {
+                try {
+                    // 移除所有现有事件监听器（避免重复绑定）
+                    startBtn.removeEventListener('click', handleStartClick);
+                    resetBtn.removeEventListener('click', handleResetClick);
+                    eraseBtn.removeEventListener('click', handleEraseClick);
+                    timerToggle.removeEventListener('click', handleTimerToggleClick);
+                    toggleSpeechBtn.removeEventListener('click', handleToggleSpeechClick);
+                    saveScoreBtn.removeEventListener('click', handleSaveScoreClick);
+                    rankingBtn.removeEventListener('click', handleRankingBtnClick);
+                    closeRankingBtn.removeEventListener('click', handleCloseRankingBtnClick);
+                    rankingDifficulty.removeEventListener('change', handleRankingDifficultyChange);
+                    bluetoothBtn.removeEventListener('click', handleBluetoothBtnClick);
+                    closeBluetoothBtn.removeEventListener('click', handleCloseBluetoothBtnClick);
+                    refreshDevicesBtn.removeEventListener('click', handleRefreshDevicesBtnClick);
+                    stopSearchBtn.removeEventListener('click', handleStopSearchBtnClick);
+                    searchDurationSlider.removeEventListener('input', handleSearchDurationChange);
+                    
+                    // 为数字键盘和难度按钮移除并重新绑定事件
+                    numberKeys.forEach(key => {
+                        key.removeEventListener('click', handleNumberKeyClick);
+                        key.addEventListener('click', handleNumberKeyClick);
+                    });
+                    
+                    difficultyBtns.forEach(btn => {
+                        btn.removeEventListener('click', handleDifficultyBtnClick);
+                        btn.addEventListener('click', handleDifficultyBtnClick);
+                    });
+                    
+                    // 重新绑定所有事件处理函数
+                    startBtn.addEventListener('click', handleStartClick);
+                    resetBtn.addEventListener('click', handleResetClick);
+                    eraseBtn.addEventListener('click', handleEraseClick);
+                    timerToggle.addEventListener('click', handleTimerToggleClick);
+                    toggleSpeechBtn.addEventListener('click', handleToggleSpeechClick);
+                    saveScoreBtn.addEventListener('click', handleSaveScoreClick);
+                    rankingBtn.addEventListener('click', handleRankingBtnClick);
+                    closeRankingBtn.addEventListener('click', handleCloseRankingBtnClick);
+                    rankingDifficulty.addEventListener('change', handleRankingDifficultyChange);
+                    bluetoothBtn.addEventListener('click', handleBluetoothBtnClick);
+                    closeBluetoothBtn.addEventListener('click', handleCloseBluetoothBtnClick);
+                    refreshDevicesBtn.addEventListener('click', handleRefreshDevicesBtnClick);
+                    stopSearchBtn.addEventListener('click', handleStopSearchBtnClick);
+                    searchDurationSlider.addEventListener('input', handleSearchDurationChange);
+                    
+                    console.log('所有事件已重新绑定');
+                } catch (error) {
+                    logError('重新绑定事件失败', error);
+                }
+            }
+            
+            // 事件处理函数封装（便于重新绑定）
+            function handleStartClick() { startNewGame(); }
+            function handleResetClick() { resetGame(); }
+            function handleEraseClick() { eraseNumber(); }
+            function handleTimerToggleClick() { toggleTimerMode(); }
+            function handleToggleSpeechClick() { toggleSpeech(); }
+            function handleSaveScoreClick() { saveScore(); }
+            function handleRankingBtnClick() { showRanking(); }
+            function handleCloseRankingBtnClick() { rankingModal.classList.add('hidden'); }
+            function handleRankingDifficultyChange() { showRanking(); }
+            function handleBluetoothBtnClick() {
+                if (isBluetoothConnected) {
+                    disconnectBluetooth();
+                } else {
+                    if (!navigator.bluetooth) {
+                        alert('您的浏览器不支持蓝牙功能，请使用最新版Chrome浏览器。');
+                        return;
+                    }
+                    requestBluetoothDevice();
+                }
+            }
+            function handleCloseBluetoothBtnClick() {
+                if (isSearching) {
+                    stopBluetoothSearch();
+                }
+                bluetoothModal.classList.add('hidden');
+            }
+            function handleRefreshDevicesBtnClick() { requestBluetoothDevice(); }
+            function handleStopSearchBtnClick() {
+                stopBluetoothSearch();
+                bluetoothLoading.classList.add('hidden');
+            }
+            function handleSearchDurationChange() {
+                searchDurationValue.textContent = `${searchDurationSlider.value}秒`;
+            }
+            function handleNumberKeyClick() {
+                const number = parseInt(this.dataset.number);
+                inputNumber(number);
+            }
+            function handleDifficultyBtnClick() {
+                setDifficulty(this.dataset.difficulty);
+            }
+            
+            // 键盘输入支持
+            document.addEventListener('keydown', (e) => {
+                try {
+                    // 数字键 1-9
+                    if (e.key >= '1' && e.key <= '9') {
+                        inputNumber(parseInt(e.key));
+                    }
+                    // 删除键
+                    else if (e.key === 'Backspace' || e.key === 'Delete') {
+                        eraseNumber();
+                    }
+                } catch (error) {
+                    logError('键盘输入事件失败', error);
+                }
+            });
+            
+            // 点击模态框外部关闭
+            winModal.addEventListener('click', (e) => {
+                try {
+                    if (e.target === winModal) {
+                        winModal.classList.add('hidden');
+                    }
+                } catch (error) {
+                    logError('胜利模态框点击事件失败', error);
+                }
+            });
+            
+            rankingModal.addEventListener('click', (e) => {
+                try {
+                    if (e.target === rankingModal) {
+                        rankingModal.classList.add('hidden');
+                    }
+                } catch (error) {
+                    logError('排行榜模态框点击事件失败', error);
+                }
+            });
+            
+            bluetoothModal.addEventListener('click', (e) => {
+                try {
+                    if (e.target === bluetoothModal) {
+                        if (isSearching) {
+                            stopBluetoothSearch();
+                        }
+                        bluetoothModal.classList.add('hidden');
+                    }
+                } catch (error) {
+                    logError('蓝牙模态框点击事件失败', error);
+                }
+            });
+            
+            // 初始化游戏和语音
+            try {
+                initSpeech();
+                initializeBoard();
+                // 重新绑定所有事件以确保点击能正常响应
+                rebindEvents();
+                // 默认选中中等难度(3级)
+                difficultyBtns[2].classList.add('ring-2', 'ring-offset-2', 'ring-primary');
+                
+                // 初始语音提示
+                setTimeout(() => {
+                    speak("欢迎来到数独挑战游戏，请点击开始新游戏");
+                }, 1000);
+            } catch (error) {
+                console.error('初始化游戏失败:', error);
+                alert('游戏初始化失败，请刷新页面重试');
+            }
+        });
+    </script>
+</body>
+</html>
+    
